@@ -25,7 +25,7 @@ private:
 
     std::map<PetState, std::vector<sf::IntRect>> animation;
     int currentFrame;
-    float animationTimer, frameTimer;
+    float animationTimer, frameTimer, animationSpeed;
 
     sf::Vector2f position, velocity;
 
@@ -39,6 +39,7 @@ public:
     void init(const sf::Vector2f& startPos);
 
     void update(float deltaTime);
+    void updateState();
 
     void draw(sf::RenderWindow& window);
 
@@ -50,10 +51,10 @@ public:
     void wash ();
     void interact();
 
-    float getHunger(){return hunger;}
-    float getEnergy(){return energy;}
-    float getHygiene(){return hygiene;}
-    float getHappiness(){return happiness;}
+    float getHunger() const{return hunger;}
+    float getEnergy() const{return energy;}
+    float getHygiene() const{return hygiene;}
+    float getHappiness() const{return happiness;}
 
     void setPosition(const sf::Vector2f& pos);
     sf::Vector2f getPosition(){return position;}

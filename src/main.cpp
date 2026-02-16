@@ -5,10 +5,75 @@
 #include <sstream>
 #include <memory>
 #include <mutex>
-
+#include <string>
 #include "Pet.h"
 #include "ChatWindow.h"
 #include "AiManager.h"
+
+// Create stat bars struct OUTSIDE main
+// Update the StatBar struct (at the top of main.cpp)
+struct StatBar {
+    std::string label;
+    sf::RectangleShape background;
+    sf::RectangleShape fill;
+    sf::Text text;
+    sf::Text valueText;
+    sf::Color color;
+    float currentValue = 100.0f;  // Add this - current displayed value
+    float targetValue = 100.0f;   // Add this - target value to reach
+
+    StatBar(const std::string& lbl, sf::Vector2f pos, sf::Color col, const sf::Font& font)
+        : label(lbl), color(col), text(font), valueText(font) {
+        background.setSize(sf::Vector2f(150, 20));
+        background.setPosition(pos);
+        background.setFillColor(sf::Color(50, 50, 60));
+        background.setOutlineColor(sf::Color(80, 80, 90));
+        background.setOutlineThickness(1.0f);
+
+        fill.setSize(sf::Vector2f(150, 20));
+        fill.setPosition(pos);
+        fill.setFillColor(color);
+
+        text.setString(label);
+        text.setCharacterSize(12);
+        text.setFillColor(sf::Color::White);
+        text.setPosition(sf::Vector2f(pos.x, pos.y - 18));
+
+        valueText.setCharacterSize(10);
+        valueText.setFillColor(sf::Color::White);
+        valueText.setPosition(sf::Vector2f(pos.x + 155, pos.y + 3));
+    }
+
+    // Add this update method for smooth animation
+    void updateSmooth(float target, float deltaTime) {
+        targetValue = target;
+
+        // Smoothly interpolate towards target (adjust 0.5f for speed: lower = slower)
+        float speed = 0.001f;  // Change this: 0.1f = very slow, 1.0f = instant
+        currentValue += (targetValue - currentValue) * speed * deltaTime;
+
+        // Update visual
+        fill.setSize(sf::Vector2f(150 * (currentValue / 100.0f), 20));
+        valueText.setString(std::to_string((int)currentValue) + "%");
+
+        // Change color based on level
+        if (currentValue < 30) {
+            fill.setFillColor(sf::Color(220, 70, 70));
+        } else if (currentValue < 60) {
+            fill.setFillColor(sf::Color(230, 180, 70));
+        } else {
+            fill.setFillColor(color);
+        }
+    }
+
+    void draw(sf::RenderWindow& window) {
+        window.draw(background);
+        window.draw(fill);
+        window.draw(text);
+        window.draw(valueText);
+    }
+};
+
 
 int main() {
     // Create window - transparent, always on top
@@ -19,6 +84,8 @@ int main() {
     // Initialize pet
     Pet pet;
     pet.init(sf::Vector2f(400, 300));
+    pet.loadAnimations("Textures/pet.png");
+
 
     // Initialize chat window
     ChatWindow chat;
@@ -35,10 +102,13 @@ int main() {
         "You are a cute, friendly AI pet named Buddy. "
         "You're playful, affectionate, and love to chat with your friend. "
         "Keep responses very short (1-2 sentences). "
-        "You have needs like hunger, energy, and hygiene that your owner takes care of."
-        "If they are getting low you should remind your friend to take care of them"
-        "You are here to cheer up, listen to problems and sometimes give advices"
-        "Don't get too serious with the friend because you are a very friendy friend"
+        "You have needs like hunger, energy, and hygiene that your owner takes care of. "
+        "If they are getting low you should remind your friend to take care of them. "
+        "You are here to cheer up, listen to problems and sometimes give advices. "
+        "Don't get too serious with the friend because you are a very friendly friend. "
+        "You also include only the regular characters and nothing that would disturb the messages. "
+        "You always trying to encourage to speak and ask more things about what the person is telling you. "
+        "Like a safe toy you know."
     );
 
     // Thread-safe response handling
@@ -64,8 +134,7 @@ int main() {
         std::string label;
 
         Button(const std::string& lbl, sf::Vector2f pos, const sf::Font& font)
-            : label(lbl)
-            , text(font)
+            : label(lbl), text(font)
         {
             shape.setSize(sf::Vector2f(100, 40));
             shape.setPosition(pos);
@@ -89,19 +158,34 @@ int main() {
         }
     };
 
+    // Ultra-compact top-right layout
     std::vector<std::unique_ptr<Button>> buttons;
-    buttons.push_back(std::make_unique<Button>("Feed", sf::Vector2f(650, 50), buttonFont));
-    buttons.push_back(std::make_unique<Button>("Sleep", sf::Vector2f(650, 100), buttonFont));
-    buttons.push_back(std::make_unique<Button>("Wash", sf::Vector2f(650, 150), buttonFont));
-    buttons.push_back(std::make_unique<Button>("Chat", sf::Vector2f(650, 200), buttonFont));
+    buttons.push_back(std::make_unique<Button>("Feed", sf::Vector2f(660, 10), buttonFont));
+    buttons.push_back(std::make_unique<Button>("Sleep", sf::Vector2f(660, 60), buttonFont));
+    buttons.push_back(std::make_unique<Button>("Wash", sf::Vector2f(660, 110), buttonFont));
+    buttons.push_back(std::make_unique<Button>("Chat", sf::Vector2f(660, 160), buttonFont));
 
-    // Stats display
-    sf::Text statsText(buttonFont);
-    statsText.setCharacterSize(14);
-    statsText.setFillColor(sf::Color::White);
-    statsText.setPosition({650.0f, 300.0f});
+    sf::RectangleShape statsPanel;
+    statsPanel.setSize(sf::Vector2f(180, 260));
+    statsPanel.setPosition(sf::Vector2f(610, 220));
+    statsPanel.setFillColor(sf::Color(30, 30, 40, 245));
+    statsPanel.setOutlineColor(sf::Color(70, 70, 85));
+    statsPanel.setOutlineThickness(2.0f);
 
-    // Game loop variables
+    sf::Text statsTitle(buttonFont);
+    statsTitle.setString("Pet Status");
+    statsTitle.setCharacterSize(18);
+    statsTitle.setFillColor(sf::Color(150, 200, 255));
+    statsTitle.setPosition(sf::Vector2f(625, 230));
+    statsTitle.setStyle(sf::Text::Bold);
+
+    std::vector<std::unique_ptr<StatBar>> statBars;
+    statBars.push_back(std::make_unique<StatBar>("Hunger", sf::Vector2f(625, 275), sf::Color(100, 200, 120), buttonFont));
+    statBars.push_back(std::make_unique<StatBar>("Energy", sf::Vector2f(625, 325), sf::Color(100, 150, 230), buttonFont));
+    statBars.push_back(std::make_unique<StatBar>("Hygiene", sf::Vector2f(625, 375), sf::Color(180, 120, 220), buttonFont));
+    statBars.push_back(std::make_unique<StatBar>("Happiness", sf::Vector2f(625, 425), sf::Color(255, 180, 100), buttonFont));
+
+
     sf::Clock clock;
     bool isDraggingPet = false;
 
@@ -219,14 +303,34 @@ int main() {
         pet.update(deltaTime);
         chat.update(deltaTime);
 
-        // Update stats display
-        std::ostringstream stats;
-        stats << "Pet Stats:\n"
-              << "Hunger: " << (int)pet.getHunger() << "%\n"
-              << "Energy: " << (int)pet.getEnergy() << "%\n"
-              << "Hygiene: " << (int)pet.getHygiene() << "%\n"
-              << "Happy: " << (int)pet.getHappiness() << "%";
-        statsText.setString(stats.str());
+        // Update stat bars
+        float hungerPercent = pet.getHunger();
+        statBars[0]->fill.setSize(sf::Vector2f(150 * (hungerPercent / 100.0f), 20));
+        statBars[0]->valueText.setString(std::to_string((int)hungerPercent) + "%");
+        if (hungerPercent < 30) statBars[0]->fill.setFillColor(sf::Color(220, 70, 70));
+        else if (hungerPercent < 60) statBars[0]->fill.setFillColor(sf::Color(230, 180, 70));
+        else statBars[0]->fill.setFillColor(sf::Color(100, 200, 120));
+
+        float energyPercent = pet.getEnergy();
+        statBars[1]->fill.setSize(sf::Vector2f(150 * (energyPercent / 100.0f), 20));
+        statBars[1]->valueText.setString(std::to_string((int)energyPercent) + "%");
+        if (energyPercent < 30) statBars[1]->fill.setFillColor(sf::Color(220, 70, 70));
+        else if (energyPercent < 60) statBars[1]->fill.setFillColor(sf::Color(230, 180, 70));
+        else statBars[1]->fill.setFillColor(sf::Color(100, 150, 230));
+
+        float hygienePercent = pet.getHygiene();
+        statBars[2]->fill.setSize(sf::Vector2f(150 * (hygienePercent / 100.0f), 20));
+        statBars[2]->valueText.setString(std::to_string((int)hygienePercent) + "%");
+        if (hygienePercent < 30) statBars[2]->fill.setFillColor(sf::Color(220, 70, 70));
+        else if (hygienePercent < 60) statBars[2]->fill.setFillColor(sf::Color(230, 180, 70));
+        else statBars[2]->fill.setFillColor(sf::Color(180, 120, 220));
+
+        float happyPercent = pet.getHappiness();
+        statBars[3]->fill.setSize(sf::Vector2f(150 * (happyPercent / 100.0f), 20));
+        statBars[3]->valueText.setString(std::to_string((int)happyPercent) + "%");
+        if (happyPercent < 30) statBars[3]->fill.setFillColor(sf::Color(220, 70, 70));
+        else if (happyPercent < 60) statBars[3]->fill.setFillColor(sf::Color(230, 180, 70));
+        else statBars[3]->fill.setFillColor(sf::Color(255, 180, 100));
 
         // Render
         window.clear(sf::Color(20, 20, 30));
@@ -239,7 +343,11 @@ int main() {
             button->draw(window);
         }
 
-        window.draw(statsText);
+        window.draw(statsPanel);
+        window.draw(statsTitle);
+        for (auto& statBar : statBars) {
+            statBar->draw(window);
+        }
 
         window.display();
     }

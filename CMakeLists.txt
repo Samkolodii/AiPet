@@ -31,6 +31,17 @@ target_link_libraries(AiPet__
         CURL::libcurl
 )
 
+# Create directory first, then copy
+add_custom_command(TARGET AiPet__ POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+        "$<TARGET_FILE_DIR:AiPet__>/Textures"
+)
+
+add_custom_command(TARGET AiPet__ POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/Textures/pet.png"
+        "$<TARGET_FILE_DIR:AiPet__>/Textures/pet.png"
+)
 if(CURL_FOUND)
     target_link_libraries(AiPet__ ${CURL_LIBRARIES})
     target_include_directories(AiPet__ PRIVATE ${CURL_INCLUDE_DIRS})
